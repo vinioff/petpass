@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "72359479034",
+    "firebase_url": "https://petpass-18ac1-default-rtdb.firebaseio.com",
+    "project_id": "petpass-18ac1",
+    "storage_bucket": "petpass-18ac1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:72359479034:android:62fc04d9cca26b557b2b43",
+        "android_client_info": {
+          "package_name": "com.petpass.tutor"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "72359479034-7ijgcdklnqtg75k7ue0f8qggf3iaia8v.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCBolYy3iRg7s0tFXNiM9GM2sen9G1yLLk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "72359479034-7ijgcdklnqtg75k7ue0f8qggf3iaia8v.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
