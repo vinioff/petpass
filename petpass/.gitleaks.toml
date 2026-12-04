@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Identificador público do Firebase Web do projeto petpass-18ac1"
+condition = "AND"
+paths = ['(^|/)petpass-portal/portal/firebase-config\.js$']
+regexTarget = "secret"
+regexes = ['^AIzaSyAo86g9tGEqGSEVhJeosDGqd3WNwMtvx_0$']
