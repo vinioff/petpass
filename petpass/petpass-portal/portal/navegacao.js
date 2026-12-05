@@ -55,6 +55,8 @@
   var panel=document.querySelector('#checkin [data-panel]');
   var newBtn=document.querySelector('#checkin [data-act="new"]');
   var seletor=document.getElementById('checkin-servico');
+  var valorServico=document.getElementById('checkin-servico-valor');
+  var opcoes=document.getElementById('checkin-opcoes');
   var msgCatalogo=document.getElementById('checkin-catalogo-msg');
   var recarregar=document.getElementById('checkin-recarregar');
   var carregandoCatalogo=false;
@@ -67,10 +69,38 @@
     // ao sair da tela com um QR ainda valendo, avisa a API (melhor esforço: se falhar, ele expira em 2 minutos)
     if(session&&!session.done&&session.id&&api()){api().request('/estabelecimento/check-ins/'+session.id+'/cancelar',{method:'POST'}).catch(function(){})}
   }
-  function resetCheckin(){cancelarPendente();gen++;busy=false;stop();session=null;lastSr=null;newBtn.disabled=!seletor.value;newBtn.textContent='Gerar QR Code';panel.innerHTML=EMPTY}
+  function resetCheckin(){cancelarPendente();gen++;busy=false;stop();session=null;lastSr=null;newBtn.disabled=seletor.disabled;newBtn.textContent='Gerar QR Code';panel.innerHTML=EMPTY}
+
+  function abrirServicos(aberto) {
+    opcoes.hidden = !aberto;
+    seletor.setAttribute('aria-expanded', String(aberto));
+    if (aberto) opcoes.querySelector('input:checked')?.focus();
+  }
+  function fecharServicos() {
+    abrirServicos(false);
+    seletor.focus();
+  }
+  seletor.addEventListener('click', () => abrirServicos(opcoes.hidden));
+  opcoes.addEventListener('change', event => {
+    valorServico.textContent = event.target.labels[0].textContent;
+  });
+  opcoes.addEventListener('click', event => {
+    if (event.target.matches('input[type="radio"]') && event.detail > 0) fecharServicos();
+  });
+  seletor.parentElement.addEventListener('keydown', event => {
+    if (opcoes.hidden) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      fecharServicos();
+    } else if (event.target.matches('input[type="radio"]') && ['Enter', ' '].includes(event.key)) {
+      event.preventDefault();
+      event.target.click();
+      fecharServicos();
+    }
+  });
 
   async function carregarServicos() {
-    if (!api() || carregandoCatalogo || seletor.options.length) return;
+    if (!api() || carregandoCatalogo || !seletor.disabled) return;
     var retomando = document.activeElement === recarregar;
     carregandoCatalogo = true;
     recarregar.disabled = true;
@@ -79,20 +109,26 @@
       var planos = await api().listarPlanos();
       var catalogo = new Map(planos.flatMap(plano => plano.servicos).map(servico => [servico.codigo, servico.nome]));
       if (!catalogo.size) throw new Error('Catálogo vazio');
-      var grupos = [
-        ['Banho', /^BANHO/], ['Tosa', /^TOSA_/],
-        ['Cuidados com a pelagem', /_PELAGEM$/], ['Outros cuidados', /./]
-      ];
-      for (var [rotulo, padrao] of grupos) {
-        var grupo = document.createElement('optgroup');
-        grupo.label = rotulo;
-        for (var [codigo, nome] of catalogo) {
+      var lista = document.createDocumentFragment();
+      for (const padrao of [/^BANHO/, /^TOSA_/, /_PELAGEM$/, /./]) {
+        for (const [codigo, nome] of catalogo) {
           if (!padrao.test(codigo)) continue;
-          grupo.append(new Option(nome, codigo));
+          const linha = document.createElement('label');
+          linha.className = 'opt';
+          const radio = document.createElement('input');
+          radio.type = 'radio';
+          radio.name = 'checkin-servico';
+          radio.value = codigo;
+          linha.append(radio, nome);
+          if (!lista.childElementCount) {
+            radio.checked = true;
+            valorServico.textContent = nome;
+          }
+          lista.append(linha);
           catalogo.delete(codigo);
         }
-        if (grupo.childElementCount) seletor.append(grupo);
       }
+      opcoes.append(lista);
       seletor.disabled = newBtn.disabled = false;
       msgCatalogo.textContent = '';
       recarregar.hidden = true;
@@ -114,7 +150,7 @@
     var h=(location.hash||'').slice(1), name=NAMES.indexOf(h)>-1?h:'login';
     document.querySelectorAll('[data-go]').forEach(function(a){a.setAttribute('aria-current',a.dataset.go===name?'page':'false')});
     var g=document.querySelector('[data-greet]');if(g){var hr=new Date().getHours();g.textContent=hr<12?'Bom dia':hr<18?'Boa tarde':'Boa noite'}
-    if(name==='checkin')carregarServicos();else resetCheckin();
+    if(name==='checkin')carregarServicos();else{abrirServicos(false);resetCheckin()}
     if(h!=='politica-de-privacidade')window.scrollTo(0,0);
   }
   window.addEventListener('hashchange',route);
@@ -190,12 +226,13 @@
     if(sr&&(left===60||left===30||left===10)&&lastSr!==left){lastSr=left;sr.textContent='O QR Code expira em '+left+' segundos.'}
   }
   function fresh(){
-    if(busy||!seletor.value)return;cancelarPendente();session=null;busy=true;stop();lastSr=null;var my=++gen;
+    var escolhido=opcoes.querySelector('input:checked');
+    if(busy||!escolhido)return;cancelarPendente();session=null;busy=true;stop();lastSr=null;var my=++gen;
     newBtn.disabled=true;newBtn.textContent='Gerando…';
     panel.innerHTML='<p class="status" role="status">Gerando o check-in…</p>';
     function volta(){busy=false;newBtn.disabled=false;newBtn.textContent='Gerar QR Code'}
     if(!api()){volta();fail('Não consegui falar com a API','Recarregue a página e tente de novo.','Tentar de novo');return}
-    var srv=seletor.value, servicoNome=seletor.selectedOptions[0].textContent;
+    var srv=escolhido.value, servicoNome=escolhido.labels[0].textContent;
     api().request('/estabelecimento/check-ins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({servico:srv})})
       .then(function(r){return r.json().catch(function(){return{}}).then(function(corpo){return{ok:r.ok,status:r.status,corpo:corpo}})})
       .then(function(res){

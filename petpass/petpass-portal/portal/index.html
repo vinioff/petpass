@@ -458,10 +458,16 @@ input[type=checkbox]:checked::after{content:"";width:10px;height:5px;border-left
 <p class="brands">Marcas parceiras: Premier, Golden Special, Royal Canin e Pedigree.</p></div>
 <div class="view" id="checkin"><div class="checkin"><div class="left"><div><h1>Chegou um cliente?</h1></div>
 <p class="sub">Escolha o serviço e gere o QR Code. O tutor tem até 2 minutos para resgatar.</p>
-<div>
-  <label for="checkin-servico">Serviço</label>
-  <select id="checkin-servico" name="servico" autocomplete="off" aria-describedby="checkin-catalogo-msg" disabled></select>
-  <p id="checkin-catalogo-msg" role="status"></p>
+<div class="checkin-catalogo">
+  <button class="checkin-servico" id="checkin-servico" type="button" aria-expanded="false" aria-controls="checkin-opcoes"
+    aria-labelledby="checkin-servico-rotulo checkin-servico-valor" aria-describedby="checkin-catalogo-msg" disabled>
+    <span id="checkin-servico-rotulo">Serviço</span>
+    <strong id="checkin-servico-valor">Selecione um serviço</strong>
+  </button>
+  <fieldset class="opts" id="checkin-opcoes" hidden>
+    <legend class="sr">Serviço do check-in</legend>
+  </fieldset>
+  <p id="checkin-catalogo-msg" class="checkin-catalogo-msg" role="status"></p>
   <button id="checkin-recarregar" class="btn ghost" type="button" hidden>Tentar carregar serviços novamente</button>
 </div>
 <div><button class="btn" data-act="new" type="button" disabled>Gerar QR Code</button></div></div>
@@ -551,8 +557,8 @@ input[type=checkbox]:checked::after{content:"";width:10px;height:5px;border-left
 <p class="pf-status" data-pf-status role="status" aria-live="polite">Entre na sua conta para personalizar a loja.</p>
 <button id="reenviar-loja" type="button" class="btn" hidden>Reenviar para análise</button><p id="perfil-credenciamento" role="status"></p>
 <form id="perfil-dados-loja" class="rede-form">
-  <h2>Dados da loja</h2><div data-dados-loja></div>
-  <button class="btn" type="submit">Salvar dados</button><p id="perfil-dados-msg" role="status"></p>
+  <h2>Dados da loja</h2><div id="perfil-editar-loja" data-dados-loja></div>
+  <button class="btn" type="submit" disabled>Salvar dados</button><p id="perfil-dados-msg" role="status"></p>
 </form>
 <div class="pf-grid">
 <section class="pf-card" data-pf="logo">

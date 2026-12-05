@@ -115,60 +115,83 @@
     return instance;
   }
 
-  const campos = {cep:"CEP", endereco:"Rua, número e complemento", bairro:"Bairro", telefone:"Telefone",
-    horario:"Horário", descricao:"Descrição", latitude:"Latitude", longitude:"Longitude"};
-  const maximos = {cep:9,endereco:255,bairro:120,telefone:20,horario:200,descricao:350};
+  const campos = {cep:"CEP", endereco:"Rua, número e complemento", bairro:"Bairro", telefone:"Telefone"};
+  const maximos = {cep:9,endereco:255,bairro:120,telefone:20};
 
   function lojaFormulario(root) {
     root.innerHTML = '<div data-localidade></div><div data-campos></div><div class="rede-acoes">' +
       '<button class="btn ghost" type="button" data-cep>Buscar CEP</button>' +
       '<button class="btn ghost" type="button" data-endereco>Usar o endereço acima</button>' +
       '<button class="btn ghost" type="button" data-limpar-pino>Remover pino</button></div>' +
-      '<p data-loja-msg role="status"></p><div class="mapa-box mapa-pino" data-pino></div>';
+      '<p data-loja-msg role="status"></p><p data-pino-teclado class="sr">' +
+      'Use as setas para mover o mapa e Enter para colocar o pino no centro.</p>' +
+      '<div class="mapa-box mapa-pino" data-pino role="region" aria-label="Posição da loja no mapa" ' +
+      'aria-keyshortcuts="Enter"></div>';
     const local = localidade(root.querySelector("[data-localidade]"));
     const inputs = {};
     const msg = root.querySelector("[data-loja-msg]");
-    let editor, pino;
+    const elementoMapa = root.querySelector("[data-pino]");
+    const teclado = root.querySelector("[data-pino-teclado]");
+    teclado.id = root.id + "-pino-teclado";
+    elementoMapa.setAttribute("aria-describedby", teclado.id);
+    let editor, pino, revisaoPino = 0;
+    let horario = null, descricao = null, latitude = null, longitude = null;
     for (const [campo, rotulo] of Object.entries(campos)) {
       const label = document.createElement("label");
-      const input = document.createElement(campo === "descricao" ? "textarea" : "input");
+      const input = document.createElement("input");
       input.name = campo;
-      if (maximos[campo]) input.maxLength = maximos[campo];
+      input.maxLength = maximos[campo];
+      input.autocomplete = {cep:"postal-code", endereco:"street-address", bairro:"off", telefone:"tel"}[campo];
       if (campo === "cep") input.inputMode = "numeric";
-      if (campo === "latitude" || campo === "longitude") { input.type = "number"; input.step = "any"; }
+      if (campo === "telefone") input.type = "tel";
       label.append(rotulo, input); root.querySelector("[data-campos]").append(label);
       inputs[campo] = input;
     }
-    function avisoPino() {
-      msg.textContent = inputs.latitude.value && inputs.longitude.value
-        ? "Pino definido. Você pode arrastá-lo para ajustar." : "Sem coordenadas, a loja não aparece no mapa.";
-    }
-    function marcar(lat, lng, centralizar) {
-      inputs.latitude.value = Number(lat).toFixed(6);
-      inputs.longitude.value = Number(lng).toFixed(6);
+    function atualizarPino(centralizar = false) {
+      const temPino = latitude != null && longitude != null;
       if (editor) {
-        if (!pino) {
-          pino = L.marker([lat,lng],{draggable:true}).addTo(editor);
-          pino.on("dragend", () => { const p = pino.getLatLng(); marcar(p.lat, p.lng); });
-        } else pino.setLatLng([lat,lng]);
-        if (centralizar) editor.setView([lat,lng],16);
+        if (temPino) {
+          const ponto = [latitude, longitude];
+          if (!pino) {
+            pino = L.marker(ponto,{draggable:true}).addTo(editor);
+            pino.on("dragend", () => { const p = pino.getLatLng(); marcar(p.lat, p.lng); });
+          } else pino.setLatLng(ponto);
+          if (centralizar) editor.setView(ponto,16);
+        } else if (pino) {
+          pino.remove();
+          pino = null;
+        }
       }
-      avisoPino();
+      msg.textContent = temPino
+        ? "Pino definido. Clique no mapa ou arraste o pino para ajustar."
+        : "Clique no mapa para marcar o pino. Sem pino, a loja não aparece no mapa.";
+    }
+    function marcar(lat, lng, centralizar = false) {
+      revisaoPino++;
+      latitude = Number(Number(lat).toFixed(6));
+      longitude = Number(Number(lng).toFixed(6));
+      atualizarPino(centralizar);
     }
     function prepararMapa() {
       if (root.hidden || !root.offsetWidth || !window.L) return;
       if (!editor) {
-        editor = novoMapa(root.querySelector("[data-pino]"));
+        editor = novoMapa(elementoMapa);
         editor.on("click", e => marcar(e.latlng.lat, e.latlng.lng));
-        if (inputs.latitude.value && inputs.longitude.value) marcar(inputs.latitude.value,inputs.longitude.value,true);
+        elementoMapa.addEventListener("keydown", event => {
+          if (event.target !== elementoMapa || event.key !== "Enter") return;
+          event.preventDefault();
+          const centro = editor.getCenter();
+          marcar(centro.lat, centro.lng);
+        });
+        atualizarPino(true);
       }
       editor.invalidateSize();
     }
-    function limparPino() {
-      if (pino) { pino.remove(); pino = null; }
-      inputs.latitude.value = ""; inputs.longitude.value = ""; avisoPino();
-    }
-    root.querySelector("[data-limpar-pino]").onclick = limparPino;
+    root.querySelector("[data-limpar-pino]").onclick = () => {
+      revisaoPino++;
+      latitude = longitude = null;
+      atualizarPino();
+    };
     root.querySelector("[data-cep]").onclick = async event => {
       const btn = event.currentTarget;
       const cep = inputs.cep.value.replace(/\D/g,"");
@@ -195,14 +218,14 @@
       const btn = event.currentTarget;
       const endereco = [inputs.endereco.value,inputs.bairro.value,local.cidade.value,local.uf.value,inputs.cep.value].filter(Boolean).join(", ");
       if (!inputs.endereco.value.trim()) { msg.textContent = "Preencha o endereço para buscar."; return; }
-      if (!await PetPassAuth.token()) {
-        msg.textContent = "Marque o pino manualmente. Depois de entrar, você também pode buscar o endereço no Perfil."; return;
-      }
+      const revisao = revisaoPino;
       btn.disabled = true; msg.textContent = "Localizando…";
       try {
         const ponto = await api("/mapa/geocodificar","POST",{endereco});
-        marcar(ponto.latitude,ponto.longitude,true);
-      } catch (erro) { msg.textContent = erro.message + " O pino manual continua disponível."; }
+        if (revisao === revisaoPino) marcar(ponto.latitude,ponto.longitude,true);
+      } catch (erro) {
+        if (revisao === revisaoPino) msg.textContent = erro.message + " O pino manual continua disponível.";
+      }
       finally { btn.disabled = false; }
     };
     const edicao = {
@@ -210,18 +233,21 @@
         const dados = local.ler();
         for (const [campo,input] of Object.entries(inputs)) dados[campo] = input.value.trim() || null;
         if (dados.cep) dados.cep = dados.cep.replace(/\D/g,"");
-        for (const campo of ["latitude","longitude"]) if (dados[campo] !== null) dados[campo] = Number(dados[campo]);
-        return dados;
+        return {...dados, horario, descricao, latitude, longitude};
       },
       preencher(dados) {
         local.preencher(dados.uf,dados.cidade,dados.municipioIbge);
         for (const [campo,input] of Object.entries(inputs)) input.value = dados[campo] ?? "";
-        if (dados.latitude != null && dados.longitude != null) marcar(dados.latitude,dados.longitude,true);
-        else limparPino();
+        revisaoPino++;
+        horario = dados.horario ?? null;
+        descricao = dados.descricao ?? null;
+        latitude = dados.latitude ?? null;
+        longitude = dados.longitude ?? null;
+        atualizarPino(true);
       },
       prepararMapa
     };
-    avisoPino();
+    atualizarPino();
     return edicao;
   }
 
@@ -396,11 +422,13 @@
 
   const cadastro = lojaFormulario($("cadastro-dados-loja"));
   const perfilRoot = $("perfil-dados-loja");
+  const salvarPerfil = perfilRoot.querySelector('button[type="submit"]');
   const perfil = lojaFormulario(perfilRoot.querySelector("[data-dados-loja]"));
   const cadastroPapel = $("c-papel");
   cadastroPapel.addEventListener("change", () => requestAnimationFrame(cadastro.prepararMapa));
   perfilRoot.onsubmit = async event => {
     event.preventDefault();
+    if (salvarPerfil.disabled) return;
     const mensagem = $("perfil-dados-msg"); mensagem.textContent = "Salvando…";
     try {
       await api("/estabelecimento","PUT",perfil.ler());
@@ -516,7 +544,10 @@
   let perfilPreenchido = false;
   function navegar() {
     const rota = location.hash.slice(1);
-    if (rota !== "perfil") perfilPreenchido = false;
+    if (rota !== "perfil" || !PetPassAuth.estado.loja?.dados) {
+      perfilPreenchido = false;
+      salvarPerfil.disabled = true;
+    }
     if (rota === "mapa") buscarMapa();
     if (rota === "loja-publica") detalhe();
     if (rota === "cadastro") requestAnimationFrame(cadastro.prepararMapa);
@@ -529,6 +560,7 @@
       if (loja?.dados && !perfilPreenchido) {
         perfil.preencher(loja.dados);
         perfilPreenchido = true;
+        salvarPerfil.disabled = false;
       }
       requestAnimationFrame(perfil.prepararMapa);
     }

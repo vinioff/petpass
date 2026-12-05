@@ -51,6 +51,7 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/planos/**", "/v1/imagens/**", "/v1/mapa/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/v1/mapa/geocodificar").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().authenticated())               // negar por padrão
                 .oauth2ResourceServer(o -> o.jwt(jwt -> jwt.decoder(decoder)));

@@ -46,8 +46,10 @@ public class Geocodificacao {
 
     @PostMapping
     public Ponto localizar(java.security.Principal usuario, @Valid @RequestBody Busca busca) {
-        if (!segundo.permitir(usuario.getName()) || !hora.permitir(usuario.getName()))
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, CodigoErro.RATE_LIMITED, "Limite de buscas por usuário atingido");
+        // Cadastros ainda sem login compartilham uma cota de busca.
+        String chave = usuario == null ? "cadastro" : "usuario:" + usuario.getName();
+        if (!segundo.permitir(chave) || !hora.permitir(chave))
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, CodigoErro.RATE_LIMITED, "Limite de buscas atingido. Aguarde ou ajuste o pino no mapa.");
         String endereco = busca.endereco().trim();
         if (contato.isBlank()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, CodigoErro.TEMPORARILY_UNAVAILABLE, "Busca de endereço indisponível. Ajuste o pino manualmente.");
