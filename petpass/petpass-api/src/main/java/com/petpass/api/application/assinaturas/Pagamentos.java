@@ -30,6 +30,7 @@ public class Pagamentos {
     private LocalDate hoje() { return LocalDate.ofInstant(clock.instant(), Periodos.FUSO); }
 
     void emitir(Assinatura a, LocalDate referencia) {
+        if (a.getUnidadeAdesaoId() != null) return;
         db.sql("""
             INSERT INTO pagamentos(assinatura_id,valor,referencia,vencimento)
             VALUES (:id,:valor,:dia,:vence) ON CONFLICT (assinatura_id,referencia) DO NOTHING
@@ -49,6 +50,7 @@ public class Pagamentos {
 
     // O chamador já bloqueou a assinatura. Recupera ciclos mesmo após indisponibilidade.
     public void atualizar(Assinatura a) {
+        if (a.getUnidadeAdesaoId() != null) return;
         LocalDate dia = hoje();
         LocalDate ciclo = a.getProximaRenovacao();
         while (ciclo != null && !ciclo.isAfter(dia)) {
@@ -68,6 +70,7 @@ public class Pagamentos {
     @Transactional
     public List<Cobranca> listar(UUID tutor) {
         var a = aberta(tutor);
+        if (a.getUnidadeAdesaoId() != null) return List.of();
         atualizar(a);
         return db.sql("SELECT * FROM pagamentos WHERE assinatura_id=:id ORDER BY referencia DESC")
             .param("id",a.getId()).query((rs,n) -> new Cobranca(rs.getObject("id",UUID.class),
@@ -79,9 +82,10 @@ public class Pagamentos {
     public void simular(UUID tutor, UUID id) {
         if (!gateway.permiteSimular()) throw new ApiException(HttpStatus.FORBIDDEN,CodigoErro.PAYMENT_DISABLED,"Simulação desligada");
         var a = aberta(tutor);
+        if (a.getUnidadeAdesaoId() != null) throw cobrancaAusente();
         boolean pertence = db.sql("SELECT EXISTS(SELECT 1 FROM pagamentos WHERE id=:id AND assinatura_id=:a)")
             .param("id",id).param("a",a.getId()).query(Boolean.class).single();
-        if (!pertence) throw new ApiException(HttpStatus.NOT_FOUND,CodigoErro.PAYMENT_NOT_FOUND,"Cobrança não encontrada");
+        if (!pertence) throw cobrancaAusente();
         int mudou = db.sql("UPDATE pagamentos SET status='PAGA',pago_em=:hora WHERE id=:id AND status<>'PAGA'")
             .param("hora",OffsetDateTime.ofInstant(clock.instant(),ZoneOffset.UTC)).param("id",id).update();
         if (mudou > 0 && a.getStatus() == StatusAssinatura.AGUARDANDO_PAGAMENTO) {
@@ -95,9 +99,16 @@ public class Pagamentos {
     @Scheduled(cron="0 0 0 * * *",zone="America/Sao_Paulo")
     @Transactional
     public void renovar() {
-        var tutores = db.sql("SELECT usuario_id FROM assinaturas WHERE status<>'CANCELADA' ORDER BY usuario_id")
+        var tutores = db.sql("""
+                SELECT usuario_id FROM assinaturas
+                WHERE status<>'CANCELADA' AND unidade_adesao_id IS NULL ORDER BY usuario_id
+                """)
             .query(UUID.class).list();
         for (UUID tutor : tutores)
             assinaturas.findWithLockByUsuarioIdAndStatusNot(tutor,StatusAssinatura.CANCELADA).ifPresent(this::atualizar);
+    }
+
+    private static ApiException cobrancaAusente() {
+        return new ApiException(HttpStatus.NOT_FOUND, CodigoErro.PAYMENT_NOT_FOUND, "Cobrança não encontrada");
     }
 }

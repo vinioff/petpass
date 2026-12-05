@@ -21,6 +21,7 @@ public class TutorAssinaturaController {
     private final UsuarioAtual usuarios;
 
     private final Pagamentos pagamentos;
+    private final AdesoesLoja adesoes;
 
     @RequestMapping(value="/pagamentos", method={RequestMethod.GET, RequestMethod.POST})
     public java.util.List<Pagamentos.Cobranca> cobrancas(@AuthenticationPrincipal Jwt jwt) {
@@ -51,7 +52,7 @@ public class TutorAssinaturaController {
     public AssinaturaDTO atual(@AuthenticationPrincipal Jwt jwt) {
         var tutor = usuarios.exigirTutor(jwt);
         return assinaturas.atual(tutor.getId())
-                .map(AssinaturaDTO::de)
+                .map(adesoes::detalhar)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, CodigoErro.SUBSCRIPTION_REQUIRED,
                         "Você não tem assinatura ativa"));
     }

@@ -50,7 +50,7 @@
 
 (function(){
   var TTL=120, tick=null, session=null, busy=false, gen=0, lastSr=null;
-  var NAMES=['login','cadastro','inicio','planos','checkin','parceiros','relatorios','perfil','termos','minha-assinatura','planos-tutor','resgatar','historico','mapa','loja-publica','admin','estado','perfil-tutor','pets','atendimentos'];
+  var NAMES=['login','cadastro','inicio','planos','checkin','parceiros','relatorios','perfil','termos','minha-assinatura','planos-tutor','resgatar','historico','mapa','loja-publica','admin','estado','perfil-tutor','pets','atendimentos','solicitacoes-adesao'];
   var EMPTY='<p class="empty">Gere um check-in e o QR Code aparece aqui.</p>';
   var panel=document.querySelector('#checkin [data-panel]');
   var newBtn=document.querySelector('#checkin [data-act="new"]');

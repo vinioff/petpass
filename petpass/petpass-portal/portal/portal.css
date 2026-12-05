@@ -25,6 +25,7 @@ button[disabled]{opacity:.65;cursor:progress}
 
 body:not([data-papel="TUTOR"]) [data-tutor],
 body:not([data-papel="TUTOR"]) .proto .tutor-view:target,
+body:not([data-papel="LOJISTA"]) .proto #solicitacoes-adesao:target,
 body[data-papel="TUTOR"] [data-lojista],
 body[data-papel="TUTOR"] .proto :is(#inicio,#planos,#checkin,#parceiros,#relatorios,#perfil):target {
   display: none;
@@ -62,6 +63,75 @@ body[data-papel="TUTOR"] .proto :is(#inicio,#planos,#checkin,#parceiros,#relator
 #checkin-recarregar { margin-top: .5rem; }
 .tutor-paginacao { display: flex; flex-wrap: wrap; gap: .75rem; }
 #planos-tutor [data-assinar] { margin-top: .8rem; }
+#planos-tutor [data-assinar]:focus-visible { outline-color: var(--deep); }
+#planos-tutor .plans { margin-block-start: 1rem; }
+#assinatura-dados { display: grid; gap: .55rem; min-width: 0; overflow-wrap: anywhere; }
+#minha-assinatura [data-tutor-msg] { color: var(--lilac); font-weight: 800; }
+.adesao-dialogo {
+  width: min(calc(100% - 2rem), 34rem);
+  max-height: 86dvh;
+  margin: auto;
+  padding: clamp(1rem, 5vw, 1.75rem);
+  color: var(--ink);
+  background: var(--night);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color-scheme: dark;
+}
+.adesao-dialogo::backdrop { background: rgba(15, 2, 28, .74); }
+.adesao-conteudo, .adesao-etapa, #adesao-escolha { display: grid; gap: 1rem; }
+.adesao-conteudo > .rede-acoes:not(:has(> :not([hidden]))) { display: none; }
+.adesao-cabecalho { display: flex; align-items: start; justify-content: space-between; gap: .75rem; }
+.adesao-cabecalho .btn { padding: .5rem .8rem; }
+.adesao-conteudo h2, #solicitacoes-adesao h1 { text-wrap: balance; }
+.adesao-lista {
+  display: grid;
+  gap: .75rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  max-width: 46rem;
+}
+#solicitacoes-lista:not(:empty) { margin-block: 1rem; }
+.adesao-item {
+  display: grid;
+  justify-items: start;
+  gap: .4rem;
+  min-width: 0;
+  padding: 1rem;
+  border-radius: .9rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.adesao-item h2, .adesao-item h3 { font-size: 1.125rem; }
+.adesao-item a { color: var(--lilac); text-decoration: underline; }
+.adesao-item a:hover { color: var(--ink); }
+.adesao-item .btn { margin-top: .35rem; }
+.adesao-resumo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .5rem 1rem;
+  background: var(--card);
+  margin: 0;
+  padding: .85rem;
+  border-radius: .75rem;
+  overflow-wrap: anywhere;
+}
+.adesao-resumo dt { color: var(--lilac); }
+.adesao-resumo dd { margin: 0; font-weight: 800; }
+.adesao-mensagem:empty { position: absolute; }
+:is(.adesao-dialogo,#solicitacoes-adesao,#planos-tutor) .btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  min-height: 44px;
+}
+@media (max-width: 480px) {
+  .adesao-dialogo .rede-acoes > *, .adesao-item .btn, #planos-tutor [data-assinar] { width: 100%; }
+  #adesao-lojas-paginacao > .btn { flex: 1; width: auto; }
+}
 
 .rede-form { display: grid; gap: .75rem; margin: 1rem 0; max-width: 52rem; }
 .rede-form label, [data-dados-loja] label, [data-localidade] label { display: grid; gap: .3rem; margin: .4rem 0; }

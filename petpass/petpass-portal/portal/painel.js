@@ -65,6 +65,100 @@
   $("atendimentos-anterior").onclick = () => { pagina--; atendimentos(); };
   $("atendimentos-proxima").onclick = () => { pagina++; atendimentos(); };
 
+  const dialogoAtivar = $("ativar-dialogo");
+  const confirmarAtivacao = $("ativar-confirmar");
+  let lojaSolicitacoes, paginaSolicitacoes = 0, consultaSolicitacoes = 0, ativacao;
+  const situacoesAdesao = {
+    AGUARDANDO_ATIVACAO: "Aguardando ativação",
+    ATIVA: "Plano ativo",
+    CANCELADA: "Cancelada"
+  };
+
+  function cartaoSolicitacao(pedido) {
+    const item = texto("li", "");
+    item.className = "adesao-item";
+    const titulo = texto("h2", pedido.tutorNome);
+    titulo.tabIndex = -1;
+    const situacao = texto("p", situacoesAdesao[pedido.status] || pedido.status);
+    item.append(titulo, texto("p", pedido.planoNome), situacao);
+    if (pedido.status === "AGUARDANDO_ATIVACAO") {
+      const ativar = botao("Ativar plano", () => {
+        if (dialogoAtivar.open) return;
+        ativacao = { pedido, situacao, ativar, titulo };
+        msg("ativar-tutor", pedido.tutorNome);
+        msg("ativar-plano", pedido.planoNome);
+        msg("ativar-msg", "");
+        confirmarAtivacao.disabled = $("ativar-voltar").disabled = false;
+        dialogoAtivar.showModal();
+      });
+      ativar.setAttribute("aria-label", "Ativar plano de " + pedido.tutorNome);
+      ativar.className = "btn";
+      item.append(ativar);
+    }
+    return item;
+  }
+
+  async function solicitarPagina(pagina) {
+    const consulta = ++consultaSolicitacoes;
+    paginaSolicitacoes = pagina;
+    const lista = $("solicitacoes-lista");
+    const paginacao = $("solicitacoes-paginacao");
+    const tentar = $("solicitacoes-tentar");
+    lista.replaceChildren();
+    paginacao.hidden = tentar.hidden = true;
+    msg("solicitacoes-msg", "Carregando solicitações…");
+    try {
+      const dados = await api("/estabelecimento/adesoes?size=10&page=" + pagina);
+      if (consulta !== consultaSolicitacoes) return;
+      preencher(lista, dados.itens, cartaoSolicitacao);
+      paginacao.hidden = dados.totalPaginas < 2;
+      $("solicitacoes-anterior").disabled = pagina === 0;
+      $("solicitacoes-proxima").disabled = pagina + 1 >= dados.totalPaginas;
+      msg("solicitacoes-msg", dados.itens.length ? "" : "Nenhuma solicitação para esta unidade.");
+    } catch (erro) {
+      if (consulta !== consultaSolicitacoes) return;
+      msg("solicitacoes-msg", erro instanceof TypeError ? "Sem conexão com o Pet Pass. Tente de novo." : erro.message);
+      tentar.hidden = false;
+    }
+  }
+
+  function fecharAtivacao() {
+    ativacao = null;
+    if (dialogoAtivar.open) dialogoAtivar.close();
+  }
+
+  $("solicitacoes-anterior").onclick = () => solicitarPagina(paginaSolicitacoes - 1);
+  $("solicitacoes-proxima").onclick = () => solicitarPagina(paginaSolicitacoes + 1);
+  $("solicitacoes-tentar").onclick = () => solicitarPagina(paginaSolicitacoes);
+  $("ativar-voltar").onclick = fecharAtivacao;
+  dialogoAtivar.addEventListener("cancel", (evento) => {
+    evento.preventDefault();
+    if (!ativacao?.enviando) fecharAtivacao();
+  });
+  confirmarAtivacao.onclick = async () => {
+    const atual = ativacao;
+    if (!atual || atual.enviando) return;
+    atual.enviando = true;
+    confirmarAtivacao.disabled = $("ativar-voltar").disabled = true;
+    msg("ativar-msg", "Ativando plano…");
+    try {
+      await api("/estabelecimento/adesoes/" + atual.pedido.id + "/ativar", "POST");
+      if (ativacao !== atual) return;
+      fecharAtivacao();
+      atual.situacao.textContent = situacoesAdesao.ATIVA;
+      atual.ativar.remove();
+      atual.titulo.focus();
+      msg("solicitacoes-msg", "Plano ativo. Os vouchers foram liberados.");
+    } catch (erro) {
+      if (ativacao !== atual) return;
+      msg("ativar-msg", erro instanceof TypeError ? "Sem conexão com o Pet Pass. Tente de novo." : erro.message);
+      confirmarAtivacao.disabled = $("ativar-voltar").disabled = false;
+      confirmarAtivacao.focus();
+    } finally {
+      atual.enviando = false;
+    }
+  };
+
   function mesAtual() {
     const partes = new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",timeZone:"America/Sao_Paulo"})
       .formatToParts(new Date());
@@ -301,6 +395,16 @@
     const rota = location.hash.slice(1);
     const usuario = PetPassAuth.estado.usuario;
     const papel = usuario?.papel;
+    const unidade = rota === "solicitacoes-adesao" && papel === "LOJISTA" ? PetPassAuth.estado.loja?.id : null;
+    if (unidade !== lojaSolicitacoes) {
+      lojaSolicitacoes = unidade;
+      consultaSolicitacoes++;
+      fecharAtivacao();
+      $("solicitacoes-lista").replaceChildren();
+      $("solicitacoes-tentar").hidden = $("solicitacoes-paginacao").hidden = true;
+      msg("solicitacoes-msg", "");
+      if (unidade) solicitarPagina(0);
+    }
     const dono = rota === "pets" && papel === "TUTOR" ? usuario.id : null;
     if (dono !== donoPets) {
       donoPets = dono;

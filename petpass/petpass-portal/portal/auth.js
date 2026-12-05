@@ -212,7 +212,7 @@
   function guardar() {
     if (!estado.pronto) return;
     var nome = rota(), papel = estado.usuario?.papel;
-    var lojista = ["inicio", "planos", "checkin", "parceiros", "relatorios", "perfil", "atendimentos"];
+    var lojista = ["inicio", "planos", "checkin", "parceiros", "relatorios", "perfil", "atendimentos", "solicitacoes-adesao"];
     if (!nome) return;
     if (!PUBLICAS.includes(nome) && !ROTAS_TUTOR.includes(nome) && !lojista.includes(nome) && nome !== "admin") {
       return window.PetPassRede?.estado("Página não encontrada", "Confira o endereço ou volte ao mapa.");

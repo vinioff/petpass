@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,10 +40,7 @@ public class AssinaturaServiceImpl implements AssinaturaService {
     @Override
     @Transactional
     public Assinatura contratar(UUID usuarioId, String planoCodigo) {
-        String codigo = planoCodigo == null ? "" : planoCodigo.trim().toUpperCase();
-        Plano plano = planos.findWithServicosByCodigo(codigo)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, CodigoErro.PLAN_NOT_FOUND,
-                        "Plano não encontrado"));
+        Plano plano = buscarPlano(planoCodigo);
 
         if (assinaturas.findByUsuarioIdAndStatusNot(usuarioId, StatusAssinatura.CANCELADA).isPresent()) {
             throw jaAtiva();
@@ -70,12 +68,13 @@ public class AssinaturaServiceImpl implements AssinaturaService {
     @Override
     @Transactional
     public Assinatura mudar(UUID usuarioId, String planoCodigo) {
-        Assinatura atual = assinaturas.findWithLockByUsuarioIdAndStatus(usuarioId, StatusAssinatura.ATIVA)
+        Assinatura atual = assinaturas.findWithLockByUsuarioIdAndStatusNot(usuarioId, StatusAssinatura.CANCELADA)
                 .orElseThrow(AssinaturaServiceImpl::semAssinatura);
+        exigirContratoLegado(atual);
+        if (atual.getStatus() != StatusAssinatura.ATIVA) throw semAssinatura();
         pagamentos.atualizar(atual);
         if (atual.getStatus() != StatusAssinatura.ATIVA) throw semAssinatura();
-        var plano = planos.findWithServicosByCodigo(planoCodigo.trim().toUpperCase())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,CodigoErro.PLAN_NOT_FOUND,"Plano não encontrado"));
+        var plano = buscarPlano(planoCodigo);
         atual.setPlanoCodigo(plano.getCodigo());
         atual.setPrecoAplicado(plano.getPrecoMensal());
         atual.setVouchersMesAplicado(plano.getVouchersMes());
@@ -95,6 +94,7 @@ public class AssinaturaServiceImpl implements AssinaturaService {
     public Assinatura cancelar(UUID usuarioId) {
         Assinatura assinatura = assinaturas.findWithLockByUsuarioIdAndStatusNot(usuarioId, StatusAssinatura.CANCELADA)
                 .orElseThrow(AssinaturaServiceImpl::semAssinatura);
+        exigirContratoLegado(assinatura);
         assinatura.setStatus(StatusAssinatura.CANCELADA);
         assinatura.setFim(clock.instant().atZone(Periodos.FUSO).toLocalDate());
         return assinatura;
@@ -131,8 +131,20 @@ public class AssinaturaServiceImpl implements AssinaturaService {
                 "Você não tem assinatura ativa");
     }
 
-    private static ApiException jaAtiva() {
+    Plano buscarPlano(String codigo) {
+        return planos.findWithServicosByCodigo(codigo == null ? "" : codigo.trim().toUpperCase(Locale.ROOT))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, CodigoErro.PLAN_NOT_FOUND, "Plano não encontrado"));
+    }
+
+    private static void exigirContratoLegado(Assinatura assinatura) {
+        if (assinatura.getUnidadeAdesaoId() != null) {
+            throw new ApiException(HttpStatus.CONFLICT, CodigoErro.ENROLLMENT_CHANGE_UNAVAILABLE,
+                    "A troca e o cancelamento da adesão pela loja ainda não estão disponíveis");
+        }
+    }
+
+    static ApiException jaAtiva() {
         return new ApiException(HttpStatus.CONFLICT, CodigoErro.SUBSCRIPTION_ALREADY_ACTIVE,
-                "Você já tem uma assinatura ativa");
+                "Você já tem uma assinatura ou solicitação em andamento");
     }
 }

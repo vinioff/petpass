@@ -45,6 +45,9 @@ public class Assinatura {
     private LocalDate fim;
     private LocalDate proximaRenovacao;
 
+    @Column(updatable = false)
+    private UUID unidadeAdesaoId;
+
     /** Preço e cota do plano no dia da contratação (mudanças futuras do plano não alteram este contrato). */
     @Column(precision = 8, scale = 2)
     private BigDecimal precoAplicado;

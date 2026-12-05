@@ -50,13 +50,13 @@
   function preco(n) { return "R$ " + Number(n).toFixed(2).replace(".", ","); }
   function frase(nome) { return nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase(); }
 
-  function planoHtml(p, acao) {
+  function planoHtml(p, acao, mostrarPreco = true) {
     var itens = (p.servicos || []).map(function (s) { return "<li>" + esc(frase(s.nome)) + "</li>"; });
     itens.push("<li>" + esc(p.vouchersMes) + " vouchers por mês</li>");
     itens.push("<li>" + esc(p.descontoPct) + "% de desconto em rações das marcas parceiras</li>");
     return '<article class="plan ' + (CLASSE[p.codigo] || "") + '">' +
       "<header><h2>" + esc(p.nome) + "</h2><p>" + esc(TAGLINE[p.codigo] || "") + "</p></header>" +
-      '<div class="body"><p class="price">' + preco(p.precoMensal) + "<small>/mês</small></p>" +
+      '<div class="body">' + (mostrarPreco ? '<p class="price">' + preco(p.precoMensal) + "<small>/mês</small></p>" : "") +
       "<ul>" + itens.join("") + "</ul>" + (acao || "") + "</div></article>";
   }
 

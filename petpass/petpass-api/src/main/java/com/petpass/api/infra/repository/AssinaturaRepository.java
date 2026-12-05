@@ -18,6 +18,9 @@ public interface AssinaturaRepository extends JpaRepository<Assinatura, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Assinatura> findWithLockByUsuarioIdAndStatusNot(UUID usuarioId, StatusAssinatura status);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Assinatura> findWithLockByIdAndUnidadeAdesaoId(UUID id, UUID unidadeAdesaoId);
+
     /** SELECT ... FOR UPDATE: resgates simultâneos do mesmo tutor ficam em fila e não gastam a última cota duas vezes. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Assinatura> findWithLockByUsuarioIdAndStatus(UUID usuarioId, StatusAssinatura status);

@@ -40,8 +40,8 @@
     throw erro;
   }
 
-  function post(caminho, dados) {
-    const opcoes = { method: "POST" };
+  function post(caminho, dados, signal) {
+    const opcoes = { method: "POST", signal };
     if (dados) {
       opcoes.headers = { "Content-Type": "application/json" };
       opcoes.body = JSON.stringify(dados);
@@ -50,92 +50,229 @@
   }
 
   function erroTexto(erro) {
+    if (erro.name === "TimeoutError") return "O Pet Pass demorou para responder. Tente de novo.";
     return erro instanceof TypeError ? "Sem conexão com o Pet Pass. Tente de novo." : erro.message;
+  }
+
+  function texto(tag, valor) {
+    const item = document.createElement(tag);
+    item.textContent = valor;
+    return item;
+  }
+
+  async function assinaturaAtual(signal) {
+    try { return await json("/tutor/assinatura", { signal }); }
+    catch (erro) {
+      if (erro.codigo !== "SUBSCRIPTION_REQUIRED") throw erro;
+      return null;
+    }
   }
 
   async function assinatura(signal) {
     const dados = el("assinatura-dados");
-    dados.hidden = el("cancelar-assinatura").hidden = el("ver-planos").hidden = el("mudar-plano").hidden = true;
-    try {
-      const cobrancas = await json("/tutor/pagamentos", { signal });
-      const [plano, cotas, catalogo] = await Promise.all([
-        json("/tutor/assinatura", { signal }), json("/tutor/cotas", { signal }),
-        api.listarPlanos().catch(() => [])
-      ]);
-      if (signal.aborted) return;
-      const titulo = document.createElement("h2");
-      titulo.textContent = nomes[plano.planoCodigo] || plano.planoCodigo;
-      const preco = document.createElement("p");
-      if (plano.precoMensal != null) preco.textContent = moeda.format(plano.precoMensal) + " por mês";
-      const saldo = document.createElement("p");
-      saldo.textContent = cotas.restantes + " de " + cotas.total + " vouchers disponíveis no mês";
-      const incluidos = document.createElement("p");
-      const servicosDoPlano = catalogo.find(item => item.codigo === plano.planoCodigo)?.servicos || [];
-      const nomesDosServicos = new Map(servicosDoPlano.map(servico => [servico.codigo, servico.nome]));
-      incluidos.textContent = (cotas.servicosIncluidos || []).map(codigo => nomesDosServicos.get(codigo) || servicos[codigo] || codigo).join(", ");
-      dados.replaceChildren(titulo, preco, saldo, incluidos);
-      dados.hidden = el("cancelar-assinatura").hidden = el("mudar-plano").hidden = false;
-      el("mudar-plano").hidden = plano.status !== "ATIVA";
-      const estados = { ATIVA: "Assinatura ativa", AGUARDANDO_PAGAMENTO: "Aguardando pagamento", INADIMPLENTE: "Inadimplente. Regularize as cobranças vencidas para voltar a resgatar." };
-      mensagem("minha-assinatura", estados[plano.status] || plano.status);
-      for (const c of cobrancas.filter(c => c.status !== "PAGA")) {
-        const info = document.createElement("p");
-        info.textContent = "Pix fictício • " + moeda.format(c.valor) + " • vencimento " + c.vencimento + " • " + c.pix;
-        const qr = document.createElement("div");
-        qr.className = "qr";
-        if (window.PPqrSvg) qr.innerHTML = PPqrSvg(c.pix);
-        dados.append(info, qr);
-        if (c.permiteSimular) {
-          const pagar = document.createElement("button");
-          pagar.className = "btn"; pagar.textContent = "Simular pagamento";
-          pagar.onclick = async () => {
-            pagar.disabled = true;
-            try { await post("/tutor/pagamentos/" + c.id + "/simular"); await assinatura(signal); }
-            catch (e) { mensagem("minha-assinatura", erroTexto(e)); pagar.disabled = false; }
-          };
-          dados.append(pagar);
-        }
-      }
-    } catch (erro) {
-      if (signal.aborted) return;
-      if (erro.codigo !== "SUBSCRIPTION_REQUIRED") throw erro;
+    dados.hidden = el("cancelar-assinatura").hidden = el("ver-planos").hidden = el("assinatura-atualizar").hidden = true;
+    const plano = await assinaturaAtual(signal);
+    if (signal.aborted) return;
+    if (!plano) {
       el("ver-planos").hidden = false;
-      mensagem("minha-assinatura", "Você ainda não tem uma assinatura ativa.");
+      mensagem("minha-assinatura", "Você ainda não tem uma assinatura.");
+      return;
+    }
+
+    const catalogoPromessa = api.listarPlanos().catch(() => []);
+    const [cotas, catalogo] = await Promise.all([json("/tutor/cotas", { signal }), catalogoPromessa]);
+    if (signal.aborted) return;
+    const planoCatalogo = catalogo.find(item => item.codigo === plano.planoCodigo);
+    const nomesDosServicos = new Map(planoCatalogo?.servicos.map(s => [s.codigo, s.nome]));
+    const saldo = cotas.restantes + " de " + cotas.total + " vouchers disponíveis no mês";
+    const incluidos = cotas.servicosIncluidos.map(codigo => nomesDosServicos.get(codigo) || servicos[codigo] || codigo).join(", ");
+    dados.replaceChildren(texto("h2", planoCatalogo?.nome || nomes[plano.planoCodigo] || plano.planoCodigo));
+    dados.hidden = false;
+    if (plano.unidade) {
+      const ativa = plano.status === "ATIVA";
+      dados.append(texto("p", "Unidade: " + plano.unidade.nome));
+      dados.append(texto("p", ativa ? saldo : "Os vouchers ficam disponíveis depois que a loja ativar o plano."));
+      dados.append(texto("p", incluidos));
+      mensagem("minha-assinatura", ativa ? "Plano ativo" : "Adesão solicitada. Aguardando ativação pela loja.");
+      el("assinatura-atualizar").hidden = ativa;
+      return;
+    }
+
+    if (plano.precoMensal != null) dados.append(texto("p", moeda.format(plano.precoMensal) + " por mês"));
+    dados.append(texto("p", saldo), texto("p", incluidos));
+    el("cancelar-assinatura").hidden = false;
+    const estados = { ATIVA: "Plano ativo", AGUARDANDO_PAGAMENTO: "Aguardando pagamento",
+      INADIMPLENTE: "Inadimplente. Regularize as cobranças vencidas para voltar a resgatar." };
+    mensagem("minha-assinatura", estados[plano.status] || plano.status);
+    const cobrancas = await json("/tutor/pagamentos", { signal });
+    if (signal.aborted) return;
+    for (const c of cobrancas.filter(c => c.status !== "PAGA")) {
+      const info = texto("p", "Pix fictício • " + moeda.format(c.valor) + " • vencimento " + c.vencimento + " • " + c.pix);
+      const qr = document.createElement("div");
+      qr.className = "qr";
+      if (window.PPqrSvg) qr.innerHTML = PPqrSvg(c.pix);
+      dados.append(info, qr);
+      if (c.permiteSimular) {
+        const pagar = texto("button", "Simular pagamento");
+        pagar.type = "button";
+        pagar.className = "btn";
+        pagar.onclick = async () => {
+          pagar.disabled = true;
+          try { await post("/tutor/pagamentos/" + c.id + "/simular"); await assinatura(signal); }
+          catch (e) { if (!signal.aborted) mensagem("minha-assinatura", erroTexto(e)); pagar.disabled = false; }
+        };
+        dados.append(pagar);
+      }
     }
   }
+
+  const dialogoAdesao = el("adesao-dialogo");
+  const enviarAdesao = el("adesao-enviar");
+  let escolhaAdesao;
+
+  function abrirAdesao(plano) {
+    if (dialogoAdesao.open) return;
+    escolhaAdesao = { plano, tutor: tutorId(), leitura: new AbortController(), pagina: 0 };
+    el("adesao-plano").textContent = plano.nome;
+    el("adesao-titulo").textContent = "Escolha uma loja credenciada";
+    el("adesao-escolha").hidden = false;
+    el("adesao-confirmacao").hidden = el("adesao-acompanhar").hidden = true;
+    enviarAdesao.disabled = el("adesao-outra-loja").disabled = el("adesao-fechar").disabled = false;
+    dialogoAdesao.showModal();
+    el("adesao-titulo").focus();
+    listarLojasAdesao(0);
+  }
+
+  function escolherLoja(loja) {
+    escolhaAdesao.loja = loja;
+    el("adesao-confirmar-plano").textContent = escolhaAdesao.plano.nome;
+    el("adesao-confirmar-loja").textContent = loja.nome;
+    el("adesao-escolha").hidden = true;
+    el("adesao-confirmacao").hidden = false;
+    el("adesao-msg").textContent = "";
+    el("adesao-titulo").textContent = "Confirme a adesão";
+    el("adesao-titulo").focus();
+  }
+
+  function cartaoLoja(loja) {
+    const item = texto("li", "");
+    item.className = "adesao-item";
+    item.append(texto("h3", loja.nome));
+    const endereco = [loja.endereco, loja.bairro, [loja.cidade, loja.uf].filter(Boolean).join(" · "), loja.cep]
+      .filter(Boolean).join(", ");
+    if (endereco) item.append(texto("p", endereco));
+    if (loja.telefone) {
+      const numero = loja.telefone.replace(/[^0-9+]/g, "");
+      const contato = texto(/\d/.test(numero) ? "a" : "p", loja.telefone);
+      if (contato.tagName === "A") contato.href = "tel:" + numero;
+      item.append(contato);
+    }
+    const botao = texto("button", "Escolher loja");
+    botao.className = "btn";
+    botao.type = "button";
+    botao.setAttribute("aria-label", "Escolher loja " + loja.nome);
+    botao.onclick = () => escolherLoja(loja);
+    item.append(botao);
+    return item;
+  }
+
+  async function listarLojasAdesao(pagina) {
+    const escolha = escolhaAdesao;
+    if (!escolha || escolha.carregando) return;
+    const signal = escolha.leitura.signal;
+    escolha.carregando = true;
+    escolha.pagina = pagina;
+    const msg = el("adesao-msg");
+    const lista = el("adesao-lojas");
+    const paginacao = el("adesao-lojas-paginacao");
+    const tentar = el("adesao-tentar");
+    const reporFoco = tentar.contains(document.activeElement) || paginacao.contains(document.activeElement);
+    lista.replaceChildren();
+    paginacao.hidden = tentar.hidden = true;
+    msg.textContent = "Carregando lojas…";
+    try {
+      const lojas = await json("/tutor/adesoes/lojas?size=8&page=" + pagina, { signal });
+      if (signal.aborted) return;
+      lista.replaceChildren(...lojas.itens.map(cartaoLoja));
+      paginacao.hidden = lojas.totalPaginas < 2;
+      el("adesao-lojas-anterior").disabled = pagina === 0;
+      el("adesao-lojas-proxima").disabled = pagina + 1 >= lojas.totalPaginas;
+      msg.textContent = lojas.itens.length ? "" : "Nenhuma loja credenciada disponível. Tente novamente mais tarde.";
+    } catch (erro) {
+      if (signal.aborted) return;
+      msg.textContent = erroTexto(erro);
+      tentar.hidden = false;
+    } finally {
+      escolha.carregando = false;
+      if (!signal.aborted && reporFoco && document.activeElement === document.body) el("adesao-titulo").focus();
+    }
+  }
+
+  function fecharAdesao() {
+    escolhaAdesao?.leitura.abort();
+    escolhaAdesao = null;
+    if (dialogoAdesao.open) dialogoAdesao.close();
+  }
+
+  el("adesao-fechar").onclick = fecharAdesao;
+  el("adesao-lojas-anterior").onclick = () => listarLojasAdesao(escolhaAdesao.pagina - 1);
+  el("adesao-lojas-proxima").onclick = () => listarLojasAdesao(escolhaAdesao.pagina + 1);
+  el("adesao-tentar").onclick = () => listarLojasAdesao(escolhaAdesao.pagina);
+  el("adesao-outra-loja").onclick = () => {
+    el("adesao-confirmacao").hidden = el("adesao-acompanhar").hidden = true;
+    el("adesao-escolha").hidden = false;
+    escolhaAdesao.loja = null;
+    el("adesao-msg").textContent = "";
+    el("adesao-titulo").textContent = "Escolha uma loja credenciada";
+    el("adesao-titulo").focus();
+  };
+  dialogoAdesao.addEventListener("cancel", (evento) => {
+    evento.preventDefault();
+    if (!escolhaAdesao?.enviando) fecharAdesao();
+  });
+  enviarAdesao.onclick = async () => {
+    const escolha = escolhaAdesao;
+    if (!escolha?.loja || escolha.enviando) return;
+    const msg = el("adesao-msg");
+    escolha.enviando = true;
+    enviarAdesao.disabled = el("adesao-outra-loja").disabled = el("adesao-fechar").disabled = true;
+    msg.textContent = "Enviando solicitação…";
+    try {
+      await post("/tutor/adesoes", { planoCodigo: escolha.plano.codigo, lojaId: escolha.loja.id },
+        AbortSignal.timeout(15000));
+      if (escolhaAdesao === escolha && tutorId() === escolha.tutor) {
+        fecharAdesao();
+        location.hash = "minha-assinatura";
+      }
+    } catch (erro) {
+      if (escolhaAdesao !== escolha) return;
+      msg.textContent = erroTexto(erro);
+      el("adesao-acompanhar").hidden = erro.codigo !== "SUBSCRIPTION_ALREADY_ACTIVE";
+    } finally {
+      escolha.enviando = false;
+      if (!escolhaAdesao || escolhaAdesao === escolha) {
+        enviarAdesao.disabled = el("adesao-outra-loja").disabled = el("adesao-fechar").disabled = false;
+        if (escolhaAdesao === escolha) enviarAdesao.focus();
+      }
+    }
+  };
 
   async function planos(signal) {
     const caixa = el("planos-tutor").querySelector(".plans");
     caixa.replaceChildren();
-    const lista = await api.listarPlanos();
+    el("planos-tentar").hidden = el("planos-acompanhar").hidden = true;
+    const [lista, atual] = await Promise.all([api.listarPlanos(), assinaturaAtual(signal)]);
     if (signal.aborted) return;
-    const atual = await json("/tutor/assinatura", { signal }).catch(erro => {
-      if (erro.codigo !== "SUBSCRIPTION_REQUIRED") throw erro;
-      return null;
-    });
-    if (signal.aborted) return;
+    const acao = atual ? "" : '<button class="btn" type="button" data-assinar>Solicitar adesão na loja</button>';
     for (const plano of lista) {
-      caixa.insertAdjacentHTML("beforeend", api.planoHtml(plano, '<button class="btn" type="button" data-assinar>' + (atual ? "Mudar para este plano" : "Assinar") + '</button>'));
+      caixa.insertAdjacentHTML("beforeend", api.planoHtml(plano, acao, false));
       const botao = caixa.lastElementChild.querySelector("[data-assinar]");
-      if (atual?.planoCodigo === plano.codigo) {
-        botao.disabled = true; botao.textContent = "Plano atual";
-      }
-      botao.addEventListener("click", async () => {
-        const texto = (atual ? "Mudar para " : "Assinar ") + plano.nome + " por " + moeda.format(plano.precoMensal) + " por mês? O pagamento é simulado.";
-        if (botao.disabled || !window.confirm(texto)) return;
-        const botoes = [...caixa.querySelectorAll("[data-assinar]")];
-        botoes.forEach((item) => { item.disabled = true; });
-        await acao("planos-tutor", async () => {
-          if (atual) {
-            await json("/tutor/assinatura", {method:"PUT", headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({planoCodigo:plano.codigo})});
-          } else await post("/tutor/assinaturas", { planoCodigo: plano.codigo });
-          return () => { location.hash = "minha-assinatura"; };
-        });
-        botoes.forEach((item) => { item.disabled = item.textContent === "Plano atual"; });
-      });
+      if (botao) botao.onclick = () => abrirAdesao(plano);
     }
-    mensagem("planos-tutor", lista.length ? "" : "Nenhum plano disponível.");
+    el("planos-acompanhar").hidden = !atual;
+    const textoAtual = atual?.status === "AGUARDANDO_ATIVACAO" ? "Você já tem uma solicitação em andamento."
+      : "Você já tem uma assinatura.";
+    mensagem("planos-tutor", atual ? textoAtual : "");
   }
 
   async function historico(signal) {
@@ -164,6 +301,7 @@
     const tela = location.hash.slice(1);
     const id = tutorId();
     const mudouSessao = id !== idSessao;
+    if (mudouSessao || tela !== "planos-tutor") fecharAdesao();
     if (mudouSessao) {
       idSessao = id;
       pagina = 0;
@@ -180,7 +318,10 @@
     try {
       await telas[tela](signal);
     } catch (erro) {
-      if (!signal.aborted) mensagem(tela, erroTexto(erro));
+      if (signal.aborted) return;
+      mensagem(tela, erroTexto(erro));
+      if (tela === "planos-tutor") el("planos-tentar").hidden = false;
+      if (tela === "minha-assinatura") el("assinatura-atualizar").hidden = false;
     }
   }
 
@@ -197,6 +338,8 @@
     }
   }
 
+  el("planos-tentar").onclick = carregar;
+  el("assinatura-atualizar").onclick = carregar;
   el("cancelar-assinatura").addEventListener("click", async (event) => {
     if (!window.confirm("Cancelar a assinatura agora? O cancelamento é imediato.")) return;
     const botao = event.currentTarget;

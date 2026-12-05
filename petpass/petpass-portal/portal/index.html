@@ -296,13 +296,48 @@ input[type=checkbox]:checked::after{content:"";width:10px;height:5px;border-left
     <p data-tutor-msg role="status"></p>
     <div id="assinatura-dados" hidden></div>
     <a id="ver-planos" class="btn" href="#planos-tutor" hidden>Ver planos</a>
-    <a id="mudar-plano" class="btn ghost" href="#planos-tutor" hidden>Mudar de plano</a><button id="cancelar-assinatura" class="btn" type="button" hidden>Cancelar assinatura</button>
+    <button id="assinatura-atualizar" class="btn ghost" type="button" hidden>Atualizar situação</button>
+    <button id="cancelar-assinatura" class="btn" type="button" hidden>Cancelar assinatura</button>
   </div>
 </div>
 <div class="view tutor-view" id="planos-tutor">
-  <div class="head"><h1>Planos</h1><p class="sub">O pagamento é simulado nesta versão.</p></div>
+  <div class="head"><h1>Planos</h1></div>
   <p data-tutor-msg role="status"></p>
+  <button id="planos-tentar" class="btn ghost" type="button" hidden>Tentar carregar planos novamente</button>
+  <a id="planos-acompanhar" class="btn ghost" href="#minha-assinatura" hidden>Ver minha assinatura</a>
   <div class="plans"></div>
+  <dialog class="adesao-dialogo" id="adesao-dialogo" aria-labelledby="adesao-titulo">
+    <div class="adesao-conteudo">
+      <div class="adesao-cabecalho">
+        <h2 id="adesao-titulo" tabindex="-1">Escolha uma loja credenciada</h2>
+        <button class="btn ghost" id="adesao-fechar" type="button">Fechar</button>
+      </div>
+      <p>Combine os detalhes da adesão diretamente com a loja.</p>
+      <div id="adesao-escolha">
+        <p id="adesao-plano"></p>
+        <ul class="adesao-lista" id="adesao-lojas"></ul>
+        <div class="rede-acoes" id="adesao-lojas-paginacao" hidden>
+          <button class="btn ghost" id="adesao-lojas-anterior" type="button">Anterior</button>
+          <button class="btn ghost" id="adesao-lojas-proxima" type="button">Próxima</button>
+        </div>
+      </div>
+      <section class="adesao-etapa" id="adesao-confirmacao" hidden>
+        <dl class="adesao-resumo">
+          <dt>Plano</dt><dd id="adesao-confirmar-plano"></dd>
+          <dt>Unidade</dt><dd id="adesao-confirmar-loja"></dd>
+        </dl>
+        <div class="rede-acoes">
+          <button class="btn" id="adesao-enviar" type="button">Enviar solicitação</button>
+          <button class="btn ghost" id="adesao-outra-loja" type="button">Escolher outra loja</button>
+        </div>
+      </section>
+      <p class="adesao-mensagem" id="adesao-msg" role="status"></p>
+      <div class="rede-acoes">
+        <button class="btn ghost" id="adesao-tentar" type="button" hidden>Tentar carregar lojas novamente</button>
+        <a class="btn ghost" id="adesao-acompanhar" href="#minha-assinatura" hidden>Ver minha assinatura</a>
+      </div>
+    </div>
+  </dialog>
 </div>
 <div class="view tutor-view" id="resgatar">
   <div class="head"><h1>Resgatar voucher</h1><p class="sub">Leia o QR ou digite o código de 5 dígitos do estabelecimento.</p></div>
@@ -350,8 +385,36 @@ input[type=checkbox]:checked::after{content:"";width:10px;height:5px;border-left
 </div>
 <div class="view" id="inicio">
   <h1>Painel da loja</h1><p id="loja-inicio-msg" role="status"></p><p id="loja-numeros"></p>
-  <div class="rede-acoes"><a class="btn" href="#checkin">Gerar check-in</a><a class="btn ghost" href="#atendimentos">Ver atendimentos</a></div>
+  <div class="rede-acoes"><a class="btn" href="#checkin">Gerar check-in</a><a class="btn ghost" href="#atendimentos">Ver atendimentos</a><a class="btn ghost" href="#solicitacoes-adesao">Solicitações de adesão</a></div>
   <h2>Últimos atendimentos</h2><div id="loja-recentes"></div>
+</div>
+<div class="view" id="solicitacoes-adesao" data-lojista>
+  <div class="head">
+    <h1>Solicitações de adesão</h1>
+    <p class="sub">Ative o plano para liberar os vouchers do tutor na rede Pet Pass.</p>
+  </div>
+  <p class="adesao-mensagem" id="solicitacoes-msg" role="status"></p>
+  <button class="btn ghost" id="solicitacoes-tentar" type="button" hidden>Tentar carregar solicitações novamente</button>
+  <ul class="adesao-lista" id="solicitacoes-lista"></ul>
+  <div class="rede-acoes" id="solicitacoes-paginacao" hidden>
+    <button class="btn ghost" id="solicitacoes-anterior" type="button">Anterior</button>
+    <button class="btn ghost" id="solicitacoes-proxima" type="button">Próxima</button>
+  </div>
+  <dialog class="adesao-dialogo" id="ativar-dialogo" aria-labelledby="ativar-titulo">
+    <div class="adesao-conteudo">
+      <h2 id="ativar-titulo">Ativar plano</h2>
+      <dl class="adesao-resumo">
+        <dt>Tutor</dt><dd id="ativar-tutor"></dd>
+        <dt>Plano</dt><dd id="ativar-plano"></dd>
+      </dl>
+      <p>Após a ativação, o tutor poderá usar os vouchers do plano.</p>
+      <p class="adesao-mensagem" id="ativar-msg" role="status"></p>
+      <div class="rede-acoes">
+        <button class="btn" id="ativar-confirmar" type="button">Confirmar ativação</button>
+        <button class="btn ghost" id="ativar-voltar" type="button" autofocus>Voltar</button>
+      </div>
+    </div>
+  </dialog>
 </div>
 <div class="view" id="atendimentos">
   <h1>Atendimentos</h1><p id="atendimentos-msg" role="status"></p><div id="atendimentos-lista"></div>
